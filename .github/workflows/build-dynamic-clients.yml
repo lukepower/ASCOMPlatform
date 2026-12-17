@@ -31,9 +31,14 @@ jobs:
         shell: pwsh
         run: |
           $exe = Get-ChildItem -Recurse -Filter DynamicClientServer.exe "ASCOM.Utilities/AlpacaDynamicClients/Dynamic Client Local Server/bin/Release" | Select-Object -First 1
-          $an = [System.Reflection.AssemblyName]::GetAssemblyName($exe.FullName)
-          "$($exe.FullName): ProcessorArchitecture=$($an.ProcessorArchitecture)"
-          if ($an.ProcessorArchitecture -ne 'MSIL') { throw "Expected MSIL (AnyCPU), got $($an.ProcessorArchitecture)" }
+          $b = [IO.File]::ReadAllBytes($exe.FullName); $pe = [BitConverter]::ToInt32($b,0x3C)
+          $ns = [BitConverter]::ToUInt16($b,$pe+6); $os = [BitConverter]::ToUInt16($b,$pe+20); $opt = $pe+24
+          $magic = [BitConverter]::ToUInt16($b,$opt); $dd = if ($magic -eq 0x20b) { $opt+112 } else { $opt+96 }
+          $cli = [BitConverter]::ToUInt32($b,$dd+14*8); $fl = 0
+          for ($i=0; $i -lt $ns; $i++) { $s=$opt+$os+40*$i; $va=[BitConverter]::ToUInt32($b,$s+12); $vs=[BitConverter]::ToUInt32($b,$s+8); $raw=[BitConverter]::ToUInt32($b,$s+20)
+            if ($cli -ge $va -and $cli -lt $va+$vs) { $fl=[BitConverter]::ToUInt32($b,$cli-$va+$raw+16) } }
+          "$($exe.FullName): CorFlags=0x{0:X} 32BITREQUIRED={1} 32BITPREFERRED={2}" -f $fl, (($fl -band 2) -ne 0), (($fl -band 0x20000) -ne 0)
+          if (($fl -band 2) -ne 0 -or ($fl -band 0x20000) -ne 0) { throw "DynamicClientServer.exe is still forced to 32bit" }
 
       - uses: actions/upload-artifact@v4
         with:
