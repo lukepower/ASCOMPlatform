@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [ original, fix, fix-psb3, fix-x64 ]
+        variant: [ original, fix-x86, fix-x64 ]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,8 +24,8 @@ jobs:
         shell: pwsh
         run: |
           $proj = "ASCOM.Utilities/AlpacaDynamicClients/Dynamic Client Local Server/Dynamic Client Local Server.csproj"
-          msbuild $proj /t:Restore /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\" /v:minimal
-          $extra = if ('${{ matrix.variant }}' -eq 'fix-x64') { '/p:PlatformTarget=x64' } else { '/p:Dummy=1' }
+          $extra = switch ('${{ matrix.variant }}') { 'fix-x64' { '/p:PlatformTarget=x64' } 'fix-x86' { '/p:PlatformTarget=x86' } default { '/p:Dummy=1' } }
+          msbuild $proj /t:Restore /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\" /v:minimal $extra
           msbuild $proj /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\" /v:minimal $extra
 
       - name: Install, create a test dynamic camera in the Profile, register
