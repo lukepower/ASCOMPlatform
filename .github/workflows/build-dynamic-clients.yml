@@ -10,6 +10,8 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: fix/dynamic-client-large-images
 
       - uses: microsoft/setup-msbuild@v2
 
@@ -38,7 +40,8 @@ jobs:
           for ($i=0; $i -lt $ns; $i++) { $s=$opt+$os+40*$i; $va=[BitConverter]::ToUInt32($b,$s+12); $vs=[BitConverter]::ToUInt32($b,$s+8); $raw=[BitConverter]::ToUInt32($b,$s+20)
             if ($cli -ge $va -and $cli -lt $va+$vs) { $fl=[BitConverter]::ToUInt32($b,$cli-$va+$raw+16) } }
           "$($exe.FullName): CorFlags=0x{0:X} 32BITREQUIRED={1} 32BITPREFERRED={2}" -f $fl, (($fl -band 2) -ne 0), (($fl -band 0x20000) -ne 0)
-          if (($fl -band 2) -ne 0 -or ($fl -band 0x20000) -ne 0) { throw "DynamicClientServer.exe is still forced to 32bit" }
+          $machine = [BitConverter]::ToUInt16($b,$pe+4); "machine=0x{0:X} (0x8664 = x64)" -f $machine
+          if ($machine -ne 0x8664) { throw "DynamicClientServer.exe is not an x64 build" }
 
       - uses: actions/upload-artifact@v4
         with:
