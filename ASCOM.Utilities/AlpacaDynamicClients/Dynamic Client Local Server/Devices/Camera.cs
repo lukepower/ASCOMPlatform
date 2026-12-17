@@ -784,7 +784,7 @@ namespace ASCOM.DynamicClients
         {
             get
             {
-                return client.ImageArray;
+                return GetLargeImage("ImageArray", () => client.ImageArray);
             }
         }
 
@@ -792,7 +792,7 @@ namespace ASCOM.DynamicClients
         {
             get
             {
-                return client.ImageArrayVariant;
+                return GetLargeImage("ImageArrayVariant", () => client.ImageArrayVariant);
             }
         }
 
@@ -1183,6 +1183,53 @@ namespace ASCOM.DynamicClients
         /// </summary>
         /// <param name="identifier">Identifier such as method name</param>
         /// <param name="message">Message to be logged.</param>
+        /// <summary>
+        /// Retrieve an image array from the Alpaca device while protecting against large object heap fragmentation.
+        /// </summary>
+        /// <remarks>
+        /// Each image array is held in the large object heap (LOH). With large sensors (e.g. 61 megapixels = 245MB per Int32 array, plus the transfer buffer)
+        /// the LOH becomes fragmented over many exposures and eventually no contiguous block is free, even though plenty of memory is free in total.
+        /// The LOH is not compacted by default, so it is compacted before each image is retrieved. If an OutOfMemoryException still occurs,
+        /// the LOH is compacted again and the retrieval is retried once because the image remains available on the device until the next exposure starts.
+        /// </remarks>
+        private object GetLargeImage(string memberName, Func<object> getImage)
+        {
+            CompactLargeObjectHeap();
+            try
+            {
+                return getImage();
+            }
+            catch (Exception ex) when (IsOutOfMemory(ex))
+            {
+                LogMessage(memberName, $"Out of memory while retrieving the image, compacting the large object heap and retrying once. Process is {(Environment.Is64BitProcess ? "64bit" : "32bit")}. {ex.Message}");
+                CompactLargeObjectHeap();
+                return getImage();
+            }
+        }
+
+        /// <summary>
+        /// Compact the large object heap so that a new large image array can be allocated in a contiguous block.
+        /// </summary>
+        private static void CompactLargeObjectHeap()
+        {
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+
+        /// <summary>
+        /// Test whether an exception, or any of its inner exceptions, is an OutOfMemoryException.
+        /// </summary>
+        private static bool IsOutOfMemory(Exception ex)
+        {
+            for (Exception e = ex; e != null; e = e.InnerException)
+            {
+                if (e is OutOfMemoryException) return true;
+            }
+            return false;
+        }
+
         private void LogMessage(string identifier, string message)
         {
             // Write to the log for this specific instance (if enabled by the driver having a TraceLogger instance)

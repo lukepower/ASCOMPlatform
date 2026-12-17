@@ -637,6 +637,20 @@ namespace ASCOM.DynamicRemoteClients
                             Registry.ClassesRoot.DeleteSubKey($"CLSID\\{classId}\\Programmable", false);
                             Registry.ClassesRoot.DeleteSubKey($"CLSID\\{classId}", false);
 
+                            // The dynamic client local server can run as a 64bit process, in which case it also registers its classes in the 64bit registry section, so remove those entries as well.
+                            if (Environment.Is64BitOperatingSystem)
+                            {
+                                using (RegistryKey classesRoot64 = RegistryKey.OpenBaseKey(RegistryHive.ClassesRoot, RegistryView.Registry64))
+                                {
+                                    classesRoot64.DeleteSubKey($"CLSID\\{classId}\\Implemented Categories\\{{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}}", false);
+                                    classesRoot64.DeleteSubKey($"CLSID\\{classId}\\Implemented Categories", false);
+                                    classesRoot64.DeleteSubKey($"CLSID\\{classId}\\ProgId", false);
+                                    classesRoot64.DeleteSubKey($"CLSID\\{classId}\\LocalServer32", false);
+                                    classesRoot64.DeleteSubKey($"CLSID\\{classId}\\Programmable", false);
+                                    classesRoot64.DeleteSubKey($"CLSID\\{classId}", false);
+                                }
+                            }
+
                             TL.LogMessage("ComUnregister", $"Deleted ProgID {progId}");
                         }
                         else
