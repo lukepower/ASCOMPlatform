@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [ original, fix ]
+        variant: [ original, fix, fix-psb3, fix-x64 ]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,7 +25,8 @@ jobs:
         run: |
           $proj = "ASCOM.Utilities/AlpacaDynamicClients/Dynamic Client Local Server/Dynamic Client Local Server.csproj"
           msbuild $proj /t:Restore /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\" /v:minimal
-          msbuild $proj /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\" /v:minimal
+          $extra = if ('${{ matrix.variant }}' -eq 'fix-x64') { '/p:PlatformTarget=x64' } else { '/p:Dummy=1' }
+          msbuild $proj /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\" /v:minimal $extra
 
       - name: Install, create a test dynamic camera in the Profile, register
         shell: pwsh
@@ -45,6 +46,8 @@ jobs:
           $p = Start-Process $exe -ArgumentList '/regserver' -PassThru
           if (-not $p.WaitForExit(60000)) { "regserver did not finish within 60 s (probably a message box) - killing it"; $p | Stop-Process -Force } else { "regserver exit code: $($p.ExitCode)" }
           Get-ChildItem "$env:USERPROFILE\Documents\ASCOM" -Recurse -Filter 'ASCOM.DynamicDriver.LocalServer*.txt' -ErrorAction SilentlyContinue | ForEach-Object { "==== $($_.Name)"; Get-Content $_.FullName | Select-String -NotMatch 'Found driver' | Select-Object -Last 25 }
+          if ('${{ matrix.variant }}' -eq 'fix-psb3') { reg add "HKCR\AppID\{ec90cd67-0083-46ed-a65b-907a85982dfb}" /v PreferredServerBitness /t REG_DWORD /d 3 /f /reg:64; "PreferredServerBitness=3 set" }
+          reg query "HKCR\AppID\{ec90cd67-0083-46ed-a65b-907a85982dfb}" /reg:64
           reg query "HKCR\CLSID\{A6D394CA-8B31-4BFF-B8E0-802D7D57523C}" /s /reg:64
           reg query "HKCR\CLSID\{A6D394CA-8B31-4BFF-B8E0-802D7D57523C}" /s /reg:32
 
