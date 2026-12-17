@@ -8,6 +8,7 @@ on:
 jobs:
   activation:
     runs-on: windows-2022
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -39,8 +40,9 @@ jobs:
             reg add "HKLM\SOFTWARE\ASCOM\Camera Drivers\ASCOM.AlpacaDynamic1.Camera" /v "Port Number" /d "11111" /f $view | Out-Null
           }
           $exe = Join-Path $target 'DynamicClientServer.exe'
-          $p = Start-Process $exe -ArgumentList '/regserver' -Wait -PassThru
-          "regserver exit code: $($p.ExitCode)"
+          $p = Start-Process $exe -ArgumentList '/regserver' -PassThru
+          if (-not $p.WaitForExit(60000)) { "regserver did not finish within 60 s (probably a message box) - killing it"; $p | Stop-Process -Force } else { "regserver exit code: $($p.ExitCode)" }
+          Get-ChildItem "$env:USERPROFILE\Documents\ASCOM" -Recurse -Filter 'ASCOM.DynamicDriver.LocalServer*.txt' -ErrorAction SilentlyContinue | ForEach-Object { "==== $($_.Name)"; Get-Content $_.FullName | Select-String -NotMatch 'Found driver' | Select-Object -Last 25 }
           reg query "HKCR\CLSID\{A6D394CA-8B31-4BFF-B8E0-802D7D57523C}" /s /reg:64
           reg query "HKCR\CLSID\{A6D394CA-8B31-4BFF-B8E0-802D7D57523C}" /s /reg:32
 
