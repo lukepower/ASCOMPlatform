@@ -1,0 +1,43 @@
+name: Build Alpaca Dynamic Clients (test build for PR)
+
+on:
+  push:
+    branches: [ ci/build-dynamic-clients ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Restore
+        shell: pwsh
+        run: |
+          msbuild "ASCOM.Utilities/AlpacaDynamicClients/Dynamic Client Local Server/Dynamic Client Local Server.csproj" /t:Restore /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\"
+          msbuild "ASCOM.Utilities/AlpacaDynamicClients/ASCOM.AlpacaDynamicClientManager/ASCOM.AlpacaDynamicClientManager.csproj" /t:Restore /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\"
+
+      - name: Build Dynamic Client Local Server
+        shell: pwsh
+        run: msbuild "ASCOM.Utilities/AlpacaDynamicClients/Dynamic Client Local Server/Dynamic Client Local Server.csproj" /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\" /v:minimal
+
+      - name: Build Dynamic Client Manager
+        shell: pwsh
+        run: msbuild "ASCOM.Utilities/AlpacaDynamicClients/ASCOM.AlpacaDynamicClientManager/ASCOM.AlpacaDynamicClientManager.csproj" /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\" /v:minimal
+
+      - name: Check bitness of the local server
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse -Filter DynamicClientServer.exe "ASCOM.Utilities/AlpacaDynamicClients/Dynamic Client Local Server/bin/Release" | Select-Object -First 1
+          $an = [System.Reflection.AssemblyName]::GetAssemblyName($exe.FullName)
+          "$($exe.FullName): ProcessorArchitecture=$($an.ProcessorArchitecture)"
+          if ($an.ProcessorArchitecture -ne 'MSIL') { throw "Expected MSIL (AnyCPU), got $($an.ProcessorArchitecture)" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dynamic-clients-build
+          path: |
+            ASCOM.Utilities/AlpacaDynamicClients/Dynamic Client Local Server/bin/Release/net472/
+            ASCOM.Utilities/AlpacaDynamicClients/ASCOM.AlpacaDynamicClientManager/bin/Release/
