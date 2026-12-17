@@ -33,6 +33,8 @@ jobs:
           $target = Join-Path ${env:CommonProgramFiles(x86)} 'ASCOM\AlpacaDynamicClients'
           New-Item -ItemType Directory -Force $target | Out-Null
           Copy-Item "ASCOM.Utilities/AlpacaDynamicClients/Dynamic Client Local Server/bin/Release/net472/*" $target -Recurse -Force
+          reg add "HKLM\SOFTWARE\ASCOM\Platform" /v "Platform Version" /d "7.1.0.0" /f /reg:32 | Out-Null
+          reg add "HKLM\SOFTWARE\ASCOM" /v "PlatformVersion" /d "7.1" /f /reg:32 | Out-Null
           foreach ($view in '/reg:32','/reg:64') {
             reg add "HKLM\SOFTWARE\ASCOM\Camera Drivers\ASCOM.AlpacaDynamic1.Camera" /ve /d "CI test camera" /f $view | Out-Null
             reg add "HKLM\SOFTWARE\ASCOM\Camera Drivers\ASCOM.AlpacaDynamic1.Camera" /v "COM Guid" /d "a6d394ca-8b31-4bff-b8e0-802d7d57523c" /f $view | Out-Null
