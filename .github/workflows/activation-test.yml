@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.variant == 'original' && 'main' || 'fix/dynamic-client-large-images' }}
+          ref: ${{ matrix.variant == 'original' && 'main' || github.ref }}
 
       - uses: microsoft/setup-msbuild@v2
 

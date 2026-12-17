@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Runtime.InteropServices;
 
@@ -159,10 +159,13 @@ namespace ASCOM.DynamicClients
             set { flags = value; }
         }
 
+        public int lastRegisterHResult;
+
         public bool RegisterClassObject()
         {
             // Register the class factory
             int i = CoRegisterClassObject(ref classId, this, classContext, flags, out cookie);
+            lastRegisterHResult = i;
             return (i == 0);
         }
 
@@ -175,6 +178,7 @@ namespace ASCOM.DynamicClients
         public static bool ResumeClassObjects()
         {
             int i = CoResumeClassObjects();
+            System.Diagnostics.Trace.WriteLine($"CoResumeClassObjects hr=0x{i:X8}");
             return (i == 0);
         }
 

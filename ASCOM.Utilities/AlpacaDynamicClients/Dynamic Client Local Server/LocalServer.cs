@@ -1,4 +1,4 @@
-using ASCOM.Alpaca.Clients;
+﻿using ASCOM.Alpaca.Clients;
 using ASCOM.Com;
 using ASCOM.Common;
 using ASCOM.Tools;
@@ -768,11 +768,12 @@ namespace ASCOM.DynamicClients
                     MessageBox.Show("Failed to register class factory for " + driverType.Name, "ASCOM.DynamicDriver.LocalServer", MessageBoxButtons.OK, MessageBoxIcon.Stop);
                     return false;
                 }
-                TL?.LogMessage("RegisterClassFactories", $"  Registered class factory OK for: {driverType.Name}");
+                TL?.LogMessage("RegisterClassFactories", $"  Registered class factory OK for: {driverType.Name} CLSID: {factory.ClassId:B} Context: {factory.ClassContext} Flags: {factory.Flags} Thread apartment: {System.Threading.Thread.CurrentThread.GetApartmentState()}");
             }
 
             TL?.LogMessage("RegisterClassFactories", $"Making class factories live");
-            ClassFactory.ResumeClassObjects(); // Served objects now go live
+            bool resumed = ClassFactory.ResumeClassObjects(); // Served objects now go live
+            TL?.LogMessage("RegisterClassFactories", $"CoResumeClassObjects OK: {resumed}");
             TL?.LogMessage("RegisterClassFactories", $"Class factories live OK");
             return true;
         }
