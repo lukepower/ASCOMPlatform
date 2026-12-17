@@ -1,0 +1,77 @@
+name: Dynamic client COM activation test
+
+on:
+  push:
+    branches: [ ci/build-dynamic-clients ]
+  workflow_dispatch:
+
+jobs:
+  activation:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [ original, fix ]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.variant == 'original' && 'main' || 'fix/dynamic-client-large-images' }}
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build local server
+        shell: pwsh
+        run: |
+          $proj = "ASCOM.Utilities/AlpacaDynamicClients/Dynamic Client Local Server/Dynamic Client Local Server.csproj"
+          msbuild $proj /t:Restore /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\" /v:minimal
+          msbuild $proj /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\" /v:minimal
+
+      - name: Install, create a test dynamic camera in the Profile, register
+        shell: pwsh
+        run: |
+          $target = Join-Path ${env:CommonProgramFiles(x86)} 'ASCOM\AlpacaDynamicClients'
+          New-Item -ItemType Directory -Force $target | Out-Null
+          Copy-Item "ASCOM.Utilities/AlpacaDynamicClients/Dynamic Client Local Server/bin/Release/net472/*" $target -Recurse -Force
+          foreach ($view in '/reg:32','/reg:64') {
+            reg add "HKLM\SOFTWARE\ASCOM\Camera Drivers\ASCOM.AlpacaDynamic1.Camera" /ve /d "CI test camera" /f $view | Out-Null
+            reg add "HKLM\SOFTWARE\ASCOM\Camera Drivers\ASCOM.AlpacaDynamic1.Camera" /v "COM Guid" /d "a6d394ca-8b31-4bff-b8e0-802d7d57523c" /f $view | Out-Null
+            reg add "HKLM\SOFTWARE\ASCOM\Camera Drivers\ASCOM.AlpacaDynamic1.Camera" /v "IP Address" /d "127.0.0.1" /f $view | Out-Null
+            reg add "HKLM\SOFTWARE\ASCOM\Camera Drivers\ASCOM.AlpacaDynamic1.Camera" /v "Port Number" /d "11111" /f $view | Out-Null
+          }
+          $exe = Join-Path $target 'DynamicClientServer.exe'
+          $p = Start-Process $exe -ArgumentList '/regserver' -Wait -PassThru
+          "regserver exit code: $($p.ExitCode)"
+          reg query "HKCR\CLSID\{A6D394CA-8B31-4BFF-B8E0-802D7D57523C}" /s /reg:64
+          reg query "HKCR\CLSID\{A6D394CA-8B31-4BFF-B8E0-802D7D57523C}" /s /reg:32
+
+      - name: Activate from 64bit and 32bit Windows PowerShell
+        shell: pwsh
+        run: |
+          Set-Content act.ps1 @'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          try { $c = New-Object -ComObject ASCOM.AlpacaDynamic1.Camera; "CREATED after {0:F1}s (client 64bit={1})" -f $sw.Elapsed.TotalSeconds, [Environment]::Is64BitProcess; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($c) }
+          catch { "ERROR after {0:F1}s (client 64bit={1}): {2}" -f $sw.Elapsed.TotalSeconds, [Environment]::Is64BitProcess, $_.Exception.Message }
+          '@
+          foreach ($ps in "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe", "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe") {
+            $out = "act-$([IO.Path]::GetFileName((Split-Path (Split-Path (Split-Path $ps)))))-$((Get-Random)).txt"
+            $p = Start-Process $ps -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','act.ps1' -PassThru -RedirectStandardOutput $out -NoNewWindow
+            if (-not $p.WaitForExit(150000)) { $p | Stop-Process -Force; "TIMEOUT (150 s) with $ps" } else { Get-Content $out }
+            Get-Process DynamicClientServer -ErrorAction SilentlyContinue | ForEach-Object { "server pid $($_.Id), 64bit=$(-not [bool]($_.Modules | Where-Object ModuleName -eq 'wow64.dll'))" }
+            Get-Process DynamicClientServer -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep 3
+          }
+          Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-DistributedCOM'} -MaxEvents 10 -ErrorAction SilentlyContinue | Format-List TimeCreated, Id, Message
+
+      - name: Collect ASCOM logs
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force logs | Out-Null
+          Get-ChildItem "$env:USERPROFILE\Documents\ASCOM" -Recurse -Filter *.txt -ErrorAction SilentlyContinue | Copy-Item -Destination logs
+          Get-ChildItem logs | ForEach-Object { "==== $($_.Name)"; Get-Content $_.FullName | Select-String -NotMatch 'Found driver' | Select-Object -Last 40 }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: activation-logs-${{ matrix.variant }}
+          path: logs/
